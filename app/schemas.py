@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, Dict
 
 
 class ProjectCreate(BaseModel):
@@ -15,3 +15,15 @@ class DatasetOut(BaseModel):
     id: str
     gcs_path: str
     num_docs: Optional[int] = None
+
+
+class RunCreate(BaseModel):
+    dataset_id: str
+    params: Dict
+
+
+class RunOut(BaseModel):
+    id: str
+    dataset_id: str
+    status: str
+    params: Dict

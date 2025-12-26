@@ -6,9 +6,11 @@ from app.firestore import (
     count_user_projects,
     get_user_projects,
 )
-from app.schemas import ProjectCreate, ProjectOut
+from app.schemas import ProjectCreate, ProjectOut, RunCreate, RunOut
 from app.datasets import list_datasets
 from app.schemas import DatasetOut
+from app.runs import create_run, list_runs
+
 
 
 security = HTTPBearer()
@@ -87,3 +89,44 @@ def get_project_datasets(
         })
 
     return results
+
+
+@app.post("/projects/{project_id}/runs", response_model=RunOut)
+def create_run_endpoint(
+    project_id: str,
+    payload: RunCreate,
+    user=Depends(get_current_user),
+):
+    run_id = create_run(
+        project_id=project_id,
+        dataset_id=payload.dataset_id,
+        params=payload.params,
+    )
+
+    return {
+        "id": run_id,
+        "dataset_id": payload.dataset_id,
+        "status": "pending",
+        "params": payload.params,
+    }
+
+
+@app.get("/projects/{project_id}/runs", response_model=list[RunOut])
+def list_project_runs(
+    project_id: str,
+    user=Depends(get_current_user),
+):
+    docs = list_runs(project_id)
+
+    results = []
+    for doc in docs:
+        data = doc.to_dict()
+        results.append({
+            "id": doc.id,
+            "dataset_id": data["dataset_id"],
+            "status": data["status"],
+            "params": data.get("params", {}),
+        })
+
+    return results
+
