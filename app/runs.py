@@ -26,6 +26,23 @@ def list_runs(project_id: str):
     )
 
 
+def get_run(run_id: str):
+    doc = db.collection("runs").document(run_id).get()
+    return doc.to_dict()
+
+
+def mark_run_failed(run_id: str, error: str):
+    db.collection("runs").document(run_id).update({
+        "status": "failed",
+        "error": error,
+    })
+
+
+def update_run_artifacts(run_id: str, artifacts: dict):
+    db.collection("runs").document(run_id).update({
+        "artifacts": artifacts
+    })
+
 
 def update_run_status(run_id: str, status: str, extra: dict | None = None):
     updates = {

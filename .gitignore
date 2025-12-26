@@ -2,3 +2,4 @@ auth_test.html
 .idea/
 __pycache__/
 *.pyc
+sample_feedback.csv

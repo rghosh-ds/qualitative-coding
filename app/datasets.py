@@ -29,3 +29,15 @@ def list_datasets(project_id: str, user_id: str):
         .where("user_id", "==", user_id)
         .stream()
     )
+
+
+def create_dataset(project_id: str, user_id: str, gcs_path: str):
+    doc_ref = db.collection("datasets").document()
+
+    doc_ref.set({
+        "project_id": project_id,
+        "user_id": user_id,
+        "gcs_path": gcs_path,
+    })
+
+    return doc_ref.id

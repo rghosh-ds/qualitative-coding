@@ -8,3 +8,7 @@ python-multipart
 
 firebase_admin~=7.1.0
 pydantic~=2.12.5
+
+bertopic
+sentence-transformers
+pandas

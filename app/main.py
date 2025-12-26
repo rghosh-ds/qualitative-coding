@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, UploadFile, File
 from fastapi.security import HTTPBearer
 from app.auth import get_current_user
 from app.firestore import (
@@ -6,19 +6,21 @@ from app.firestore import (
     count_user_projects,
     get_user_projects,
 )
-from app.schemas import ProjectCreate, ProjectOut, RunCreate, RunOut
-from app.datasets import list_datasets
-from app.schemas import DatasetOut
-from app.runs import create_run, list_runs
-from fastapi import BackgroundTasks
+from app.schemas import ProjectCreate, ProjectOut, RunCreate, RunOut, DatasetOut
+from app.datasets import list_datasets, create_dataset
 from app.runs import (
     create_run,
     list_runs,
     mark_run_running,
     execute_run_fake,
+    get_run,
+    mark_run_completed,
+    mark_run_failed,
+    update_run_artifacts
 )
 
-
+from app.storage import load_dataset_texts, upload_dataset_file
+from app.train_bertopic import run_bertopic
 
 
 security = HTTPBearer()
@@ -145,3 +147,75 @@ def get_project_runs(
 
     return results
 
+
+@app.post("/projects/{project_id}/runs", response_model=RunOut)
+def create_run_endpoint(
+    project_id: str,
+    payload: RunCreate,
+    background_tasks: BackgroundTasks,
+    user=Depends(get_current_user),
+):
+    run_id = create_run(
+        project_id=project_id,
+        dataset_id=payload.dataset_id,
+        params=payload.params,
+    )
+
+    mark_run_running(run_id)
+
+    background_tasks.add_task(execute_run, run_id)
+
+    return {
+        "id": run_id,
+        "dataset_id": payload.dataset_id,
+        "status": "running",
+        "params": payload.params,
+    }
+
+
+def execute_run(run_id: str):
+    try:
+        run = get_run(run_id)
+
+        dataset_path = run["dataset_path"]  # stored earlier
+        params = run.get("params", {})
+
+        texts = load_dataset_texts(dataset_path)
+
+        result = run_bertopic(texts, params)
+
+        update_run_artifacts(run_id, {
+            "topic_info": result["topic_info"],
+            "assignments": result["assignments"],
+        })
+
+        mark_run_completed(run_id)
+
+    except Exception as e:
+        mark_run_failed(run_id, str(e))
+
+
+@app.post("/projects/{project_id}/datasets")
+def upload_dataset(
+    project_id: str,
+    file: UploadFile = File(...),
+    user=Depends(get_current_user),
+):
+    contents = file.file.read()
+
+    dataset_id, gcs_path = upload_dataset_file(
+        project_id=project_id,
+        filename=file.filename,
+        data=contents,
+    )
+
+    create_dataset(
+        project_id=project_id,
+        user_id=user["user_id"],
+        gcs_path=gcs_path,
+    )
+
+    return {
+        "dataset_id": dataset_id,
+        "gcs_path": gcs_path,
+    }
