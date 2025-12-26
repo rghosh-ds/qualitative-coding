@@ -22,9 +22,9 @@ def list_runs(project_id: str):
     return (
         db.collection("runs")
         .where("project_id", "==", project_id)
-        .order_by("created_at", direction=firestore.Query.DESCENDING)
         .stream()
     )
+
 
 
 def update_run_status(run_id: str, status: str, extra: dict | None = None):
@@ -36,3 +36,27 @@ def update_run_status(run_id: str, status: str, extra: dict | None = None):
         updates.update(extra)
 
     db.collection("runs").document(run_id).update(updates)
+
+
+def mark_run_running(run_id: str):
+    db.collection("runs").document(run_id).update({
+        "status": "running",
+        "started_at": firestore.SERVER_TIMESTAMP,
+    })
+
+
+def mark_run_completed(run_id: str):
+    db.collection("runs").document(run_id).update({
+        "status": "completed",
+        "finished_at": firestore.SERVER_TIMESTAMP,
+    })
+
+
+import time
+
+
+def execute_run_fake(run_id: str):
+    # pretend work
+    time.sleep(2)
+
+    mark_run_completed(run_id)

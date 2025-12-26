@@ -10,6 +10,14 @@ from app.schemas import ProjectCreate, ProjectOut, RunCreate, RunOut
 from app.datasets import list_datasets
 from app.schemas import DatasetOut
 from app.runs import create_run, list_runs
+from fastapi import BackgroundTasks
+from app.runs import (
+    create_run,
+    list_runs,
+    mark_run_running,
+    execute_run_fake,
+)
+
 
 
 
@@ -95,6 +103,7 @@ def get_project_datasets(
 def create_run_endpoint(
     project_id: str,
     payload: RunCreate,
+    background_tasks: BackgroundTasks,
     user=Depends(get_current_user),
 ):
     run_id = create_run(
@@ -103,16 +112,22 @@ def create_run_endpoint(
         params=payload.params,
     )
 
+    # mark as running immediately
+    mark_run_running(run_id)
+
+    # execute in background
+    background_tasks.add_task(execute_run_fake, run_id)
+
     return {
         "id": run_id,
         "dataset_id": payload.dataset_id,
-        "status": "pending",
+        "status": "running",
         "params": payload.params,
     }
 
 
 @app.get("/projects/{project_id}/runs", response_model=list[RunOut])
-def list_project_runs(
+def get_project_runs(
     project_id: str,
     user=Depends(get_current_user),
 ):
