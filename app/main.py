@@ -7,6 +7,8 @@ from app.firestore import (
     get_user_projects,
 )
 from app.schemas import ProjectCreate, ProjectOut
+from app.datasets import list_datasets
+from app.schemas import DatasetOut
 
 
 security = HTTPBearer()
@@ -62,3 +64,26 @@ def list_projects(user=Depends(get_current_user)):
 
     return projects
 
+
+@app.get(
+    "/projects/{project_id}/datasets",
+    response_model=list[DatasetOut],
+)
+def get_project_datasets(
+    project_id: str,
+    user=Depends(get_current_user),
+):
+    user_id = user["user_id"]
+
+    docs = list_datasets(project_id, user_id)
+
+    results = []
+    for doc in docs:
+        data = doc.to_dict()
+        results.append({
+            "id": doc.id,
+            "gcs_path": data.get("gcs_path"),
+            "num_docs": data.get("num_docs"),
+        })
+
+    return results

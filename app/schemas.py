@@ -1,4 +1,5 @@
 from pydantic import BaseModel
+from typing import Optional
 
 
 class ProjectCreate(BaseModel):
@@ -8,3 +9,9 @@ class ProjectCreate(BaseModel):
 class ProjectOut(BaseModel):
     id: str
     name: str
+
+
+class DatasetOut(BaseModel):
+    id: str
+    gcs_path: str
+    num_docs: Optional[int] = None

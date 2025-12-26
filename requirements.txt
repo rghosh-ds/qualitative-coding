@@ -2,6 +2,9 @@ fastapi~=0.127.0
 uvicorn
 firebase-admin
 google-cloud-firestore
+google-cloud-storage
+python-multipart
+
 
 firebase_admin~=7.1.0
 pydantic~=2.12.5
