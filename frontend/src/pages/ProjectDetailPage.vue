@@ -33,7 +33,10 @@
           <v-divider class="my-4" />
 
           <v-list density="compact">
-            <v-list-item v-for="d in datasets" :key="d.id" :title="d.id" :subtitle="d.gcs_path">
+            <v-list-item v-for="d in datasets" :key="d.id" :title="d.name || d.id" :subtitle="d.gcs_path">
+              <template #prepend>
+                <div class="text-caption text-medium-emphasis" style="min-width: 72px">{{ d.id.slice(0, 8) }}</div>
+              </template>
               <template #append>
                 <v-btn
                   size="small"
@@ -56,7 +59,12 @@
       <v-card>
         <v-card-title>Runs</v-card-title>
         <v-card-text>
-          <v-select v-model="selectedDatasetId" :items="datasets.map((d) => d.id)" label="Dataset" hide-details />
+          <v-select
+            v-model="selectedDatasetId"
+            :items="datasets.map((d) => ({ title: d.name || d.id, value: d.id }))"
+            label="Dataset"
+            hide-details
+          />
           <v-text-field v-model.number="minTopicSize" type="number" label="min_topic_size" hide-details class="mt-3" />
           <v-text-field v-model.number="nrTopics" type="number" label="nr_topics (optional)" hide-details class="mt-3" />
 
@@ -113,14 +121,32 @@
                   class="mt-3"
                   inset
                 />
-                <v-text-field
+
+                <v-select
                   v-model="topicLabelModel"
+                  :items="topicLabelModelItems"
                   label="Topic label model"
+                  item-title="title"
+                  item-value="value"
                   hide-details
                   density="compact"
                   class="mt-2"
                   :disabled="!autoLabelTopics"
                 />
+
+                <v-text-field
+                  v-if="topicLabelModel === 'CUSTOM'"
+                  v-model="topicLabelModelCustom"
+                  label="Custom topic label model id"
+                  hide-details
+                  density="compact"
+                  class="mt-2"
+                  :disabled="!autoLabelTopics"
+                />
+
+                <div class="text-caption text-medium-emphasis mt-1">
+                  Tip: <b>google/flan-t5-small</b> is a good lightweight default. Larger models may not fit in small Cloud Run instances.
+                </div>
 
                 <v-divider class="my-4" />
                 <div class="text-subtitle-2">UMAP plotting params (for the scatter plot)</div>
@@ -247,6 +273,13 @@ const textSnippetMaxChars = ref(220)
 
 const autoLabelTopics = ref(false)
 const topicLabelModel = ref('google/flan-t5-small')
+const topicLabelModelCustom = ref('')
+
+const topicLabelModelItems = [
+  { title: 'FLAN-T5 Small (recommended) — google/flan-t5-small', value: 'google/flan-t5-small' },
+  { title: 'FLAN-T5 Base (heavier) — google/flan-t5-base', value: 'google/flan-t5-base' },
+  { title: 'Custom…', value: 'CUSTOM' },
+]
 
 const umapNNeighbors = ref(15)
 const umapMinDist = ref(0.0)
@@ -313,7 +346,7 @@ async function createNewRun() {
 
     if (autoLabelTopics.value) {
       params.auto_label_topics = true
-      params.topic_label_model = topicLabelModel.value
+      params.topic_label_model = topicLabelModel.value === 'CUSTOM' ? topicLabelModelCustom.value : topicLabelModel.value
     }
 
     await createRun(projectId.value, selectedDatasetId.value, params)

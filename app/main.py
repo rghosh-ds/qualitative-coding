@@ -159,6 +159,7 @@ def get_project_datasets(
         data = doc.to_dict()
         results.append({
             "id": doc.id,
+            "name": data.get("name"),
             "gcs_path": data.get("gcs_path"),
             "num_docs": data.get("num_docs"),
         })
@@ -240,6 +241,7 @@ def upload_dataset(
         user_id=user["user_id"],
         dataset_id=dataset_id,
         gcs_path=gcs_path,
+        name=file.filename,
     )
 
     return {

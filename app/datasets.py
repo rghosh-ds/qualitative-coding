@@ -5,7 +5,7 @@ PROJECT_ID = "qualitative-coder"
 db = firestore.Client(project=PROJECT_ID)
 
 
-def create_dataset(project_id: str, user_id: str, dataset_id: str, gcs_path: str):
+def create_dataset(project_id: str, user_id: str, dataset_id: str, gcs_path: str, name: str | None = None):
     # Use dataset_id as the Firestore document id so later lookups by dataset_id work.
     doc_ref = (
         db.collection("projects")
@@ -18,6 +18,7 @@ def create_dataset(project_id: str, user_id: str, dataset_id: str, gcs_path: str
         "project_id": project_id,
         "user_id": user_id,
         "gcs_path": gcs_path,
+        "name": name,
         "created_at": firestore.SERVER_TIMESTAMP,
     })
 

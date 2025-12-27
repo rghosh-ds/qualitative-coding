@@ -13,6 +13,7 @@ class ProjectOut(BaseModel):
 
 class DatasetOut(BaseModel):
     id: str
+    name: Optional[str] = None
     gcs_path: str
     num_docs: Optional[int] = None
 
