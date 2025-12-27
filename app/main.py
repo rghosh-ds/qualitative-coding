@@ -7,12 +7,11 @@ from app.firestore import (
     get_user_projects,
 )
 from app.schemas import ProjectCreate, ProjectOut, RunCreate, RunOut, DatasetOut
-from app.datasets import list_datasets, create_dataset
+from app.datasets import list_datasets, create_dataset, get_dataset
 from app.runs import (
     create_run,
     list_runs,
     mark_run_running,
-    execute_run_fake,
     get_run,
     mark_run_completed,
     mark_run_failed,
@@ -22,13 +21,40 @@ from app.runs import (
 from app.storage import load_dataset_texts, upload_dataset_file
 from app.train_bertopic import run_bertopic
 
-
 security = HTTPBearer()
 
 app = FastAPI(
     title="Qualitative Coder API",
     description="Backend API for qualitative coding"
 )
+
+
+def execute_run(run_id: str):
+    """Background task: load dataset from GCS, run BERTopic, persist artifacts to Firestore."""
+    try:
+        mark_run_running(run_id)
+
+        run = get_run(run_id)
+        if not run:
+            # Nothing to do; avoid crashing the worker.
+            return
+
+        dataset_path = run["params"]["dataset_path"]
+        params = run.get("params", {})
+
+        texts = load_dataset_texts(dataset_path)
+
+        result = run_bertopic(texts, params)
+
+        update_run_artifacts(run_id, {
+            "topic_info": result["topic_info"],
+            "assignments": result["assignments"],
+        })
+
+        mark_run_completed(run_id)
+
+    except Exception as e:
+        mark_run_failed(run_id, str(e))
 
 
 @app.get("/health")
@@ -43,8 +69,8 @@ def me(user=Depends(get_current_user)):
 
 @app.post("/projects", response_model=ProjectOut)
 def create_project_endpoint(
-    payload: ProjectCreate,
-    user=Depends(get_current_user),
+        payload: ProjectCreate,
+        user=Depends(get_current_user),
 ):
     user_id = user["user_id"]
 
@@ -82,8 +108,8 @@ def list_projects(user=Depends(get_current_user)):
     response_model=list[DatasetOut],
 )
 def get_project_datasets(
-    project_id: str,
-    user=Depends(get_current_user),
+        project_id: str,
+        user=Depends(get_current_user),
 ):
     user_id = user["user_id"]
 
@@ -101,37 +127,10 @@ def get_project_datasets(
     return results
 
 
-@app.post("/projects/{project_id}/runs", response_model=RunOut)
-def create_run_endpoint(
-    project_id: str,
-    payload: RunCreate,
-    background_tasks: BackgroundTasks,
-    user=Depends(get_current_user),
-):
-    run_id = create_run(
-        project_id=project_id,
-        dataset_id=payload.dataset_id,
-        params=payload.params,
-    )
-
-    # mark as running immediately
-    mark_run_running(run_id)
-
-    # execute in background
-    background_tasks.add_task(execute_run_fake, run_id)
-
-    return {
-        "id": run_id,
-        "dataset_id": payload.dataset_id,
-        "status": "running",
-        "params": payload.params,
-    }
-
-
 @app.get("/projects/{project_id}/runs", response_model=list[RunOut])
 def get_project_runs(
-    project_id: str,
-    user=Depends(get_current_user),
+        project_id: str,
+        user=Depends(get_current_user),
 ):
     docs = list_runs(project_id)
 
@@ -148,58 +147,46 @@ def get_project_runs(
     return results
 
 
-@app.post("/projects/{project_id}/runs", response_model=RunOut)
+@app.post("/projects/{project_id}/runs")
 def create_run_endpoint(
-    project_id: str,
-    payload: RunCreate,
-    background_tasks: BackgroundTasks,
-    user=Depends(get_current_user),
+        project_id: str,
+        payload: RunCreate,
+        background_tasks: BackgroundTasks,
+        user=Depends(get_current_user),
 ):
+    # 1. fetch dataset
+    dataset = get_dataset(project_id, payload.dataset_id)
+
+    if not dataset:
+        raise HTTPException(status_code=404, detail=f"Dataset not found: {payload.dataset_id}")
+
+    # 2. create run (returns ONLY id)
     run_id = create_run(
         project_id=project_id,
         dataset_id=payload.dataset_id,
-        params=payload.params,
+        params={
+            **payload.params,
+            "dataset_path": dataset["gcs_path"],
+        },
     )
 
-    mark_run_running(run_id)
-
+    # 3. launch async execution
     background_tasks.add_task(execute_run, run_id)
 
+    # 4. return response
     return {
         "id": run_id,
         "dataset_id": payload.dataset_id,
-        "status": "running",
+        "status": "pending",
         "params": payload.params,
     }
 
 
-def execute_run(run_id: str):
-    try:
-        run = get_run(run_id)
-
-        dataset_path = run["dataset_path"]  # stored earlier
-        params = run.get("params", {})
-
-        texts = load_dataset_texts(dataset_path)
-
-        result = run_bertopic(texts, params)
-
-        update_run_artifacts(run_id, {
-            "topic_info": result["topic_info"],
-            "assignments": result["assignments"],
-        })
-
-        mark_run_completed(run_id)
-
-    except Exception as e:
-        mark_run_failed(run_id, str(e))
-
-
 @app.post("/projects/{project_id}/datasets")
 def upload_dataset(
-    project_id: str,
-    file: UploadFile = File(...),
-    user=Depends(get_current_user),
+        project_id: str,
+        file: UploadFile = File(...),
+        user=Depends(get_current_user),
 ):
     contents = file.file.read()
 
@@ -212,10 +199,28 @@ def upload_dataset(
     create_dataset(
         project_id=project_id,
         user_id=user["user_id"],
+        dataset_id=dataset_id,
         gcs_path=gcs_path,
     )
 
     return {
         "dataset_id": dataset_id,
         "gcs_path": gcs_path,
+    }
+
+
+@app.get("/projects/{project_id}/runs/{run_id}")
+def get_run_endpoint(project_id: str, run_id: str, user=Depends(get_current_user)):
+    doc = get_run(run_id)
+
+    if not doc:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    # Ensure the run belongs to this project. (Runs are stored in a top-level collection.)
+    if doc.get("project_id") != project_id:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    return {
+        "id": run_id,
+        **doc
     }

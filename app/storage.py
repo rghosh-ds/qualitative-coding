@@ -4,19 +4,19 @@ import pandas as pd
 
 BUCKET_NAME = "qualitative-coder-datasets"
 
-client = storage.Client()
-bucket = client.bucket(BUCKET_NAME)
-
 
 def upload_dataset_file(project_id: str, filename: str, data: bytes) -> tuple[str, str]:
     dataset_id = str(uuid.uuid4())
+
+    client = storage.Client()
+    bucket = client.bucket(BUCKET_NAME)
 
     blob_path = f"projects/{project_id}/datasets/{dataset_id}/{filename}"
     blob = bucket.blob(blob_path)
 
     blob.upload_from_string(data)
 
-    return f"gs://{BUCKET_NAME}/{blob_path}", dataset_id
+    return dataset_id, f"gs://{BUCKET_NAME}/{blob_path}"
 
 
 def load_dataset_texts(gcs_path: str, text_column="text"):

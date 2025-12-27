@@ -1,43 +1,52 @@
 from google.cloud import firestore
 
-db = firestore.Client(project="qualitative-coder")
+PROJECT_ID = "qualitative-coder"
+
+db = firestore.Client(project=PROJECT_ID)
 
 
-def register_dataset(
-    project_id: str,
-    user_id: str,
-    gcs_path: str,
-    num_docs: int | None = None,
-):
-    doc_ref = db.collection("datasets").document()
+def create_dataset(project_id: str, user_id: str, dataset_id: str, gcs_path: str):
+    # Use dataset_id as the Firestore document id so later lookups by dataset_id work.
+    doc_ref = (
+        db.collection("projects")
+        .document(project_id)
+        .collection("datasets")
+        .document(dataset_id)
+    )
 
     doc_ref.set({
         "project_id": project_id,
         "user_id": user_id,
         "gcs_path": gcs_path,
-        "num_docs": num_docs,
         "created_at": firestore.SERVER_TIMESTAMP,
     })
 
     return doc_ref.id
 
 
-def list_datasets(project_id: str, user_id: str):
-    return (
-        db.collection("datasets")
-        .where("project_id", "==", project_id)
-        .where("user_id", "==", user_id)
-        .stream()
+def get_dataset(project_id: str, dataset_id: str):
+    doc = (
+        db.collection("projects")
+        .document(project_id)
+        .collection("datasets")
+        .document(dataset_id)
+        .get()
     )
 
+    if not doc.exists:
+        return None
 
-def create_dataset(project_id: str, user_id: str, gcs_path: str):
-    doc_ref = db.collection("datasets").document()
+    return doc.to_dict()
 
-    doc_ref.set({
-        "project_id": project_id,
-        "user_id": user_id,
-        "gcs_path": gcs_path,
-    })
 
-    return doc_ref.id
+def list_datasets(project_id: str, user_id: str | None = None):
+    query = (
+        db.collection("projects")
+        .document(project_id)
+        .collection("datasets")
+    )
+
+    if user_id is not None:
+        query = query.where("user_id", "==", user_id)
+
+    return query.stream()
