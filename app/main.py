@@ -10,6 +10,7 @@ from app.firestore import (
     get_user_projects,
     get_project,
     delete_project,
+    get_project_doc,
 )
 from app.schemas import ProjectCreate, ProjectOut, RunCreate, RunOut, DatasetOut
 from app.datasets import list_datasets, create_dataset, get_dataset, delete_dataset
@@ -323,3 +324,21 @@ def delete_run_endpoint(project_id: str, run_id: str, user=Depends(get_current_u
     delete_run(run_id)
 
     return {"deleted": True, "run_id": run_id}
+
+
+@app.get("/projects/{project_id}", response_model=ProjectOut)
+def get_project_endpoint(project_id: str, user=Depends(get_current_user)):
+    user_id = user["user_id"]
+
+    doc = get_project_doc(project_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    data = doc.to_dict() or {}
+    if data.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    return {
+        "id": doc.id,
+        "name": data.get("name"),
+    }

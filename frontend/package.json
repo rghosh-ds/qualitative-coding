@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.2.8",
     "axios": "^1.7.9",
     "firebase": "^10.14.1",
     "pinia": "^2.2.6",

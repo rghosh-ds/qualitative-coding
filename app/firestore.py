@@ -39,3 +39,11 @@ def get_project(project_id: str):
 
 def delete_project(project_id: str):
     db.collection("projects").document(project_id).delete()
+
+
+def get_project_doc(project_id: str):
+    """Return the Firestore DocumentSnapshot for a project, or None if missing."""
+    doc = db.collection("projects").document(project_id).get()
+    if not doc.exists:
+        return None
+    return doc

@@ -1,7 +1,10 @@
 <template>
   <v-row class="mb-4" align="center">
     <v-col>
-      <h1 class="text-h5">Project: {{ projectId }}</h1>
+      <h1 class="text-h5">Project: {{ projectName || projectId }}</h1>
+      <div v-if="projectName && projectName !== projectId" class="text-caption text-medium-emphasis">
+        {{ projectId }}
+      </div>
     </v-col>
     <v-col cols="12" md="3">
       <v-btn block variant="tonal" to="/projects">Back</v-btn>
@@ -96,6 +99,7 @@ import { computed, onMounted, ref } from 'vue'
 import { listDatasets, uploadDataset } from '../api/datasets'
 import { listRuns, createRun } from '../api/runs'
 import { deleteDataset, deleteRun } from '../api/adminDeletes'
+import { getProject } from '../api/project'
 
 const props = defineProps({
   projectId: { type: String, required: true },
@@ -122,6 +126,8 @@ const nrTopics = ref(null)
 
 const deletingDatasetId = ref(null)
 const deletingRunId = ref(null)
+
+const projectName = ref('')
 
 const selectedFile = computed(() => {
   const val = fileModel.value
@@ -219,7 +225,17 @@ async function removeRun(runId) {
   }
 }
 
+async function refreshProject() {
+  try {
+    const p = await getProject(projectId.value)
+    projectName.value = p?.name || ''
+  } catch (e) {
+    // non-fatal; fall back to id
+    projectName.value = ''
+  }
+}
+
 onMounted(async () => {
-  await Promise.all([refreshDatasets(), refreshRuns()])
+  await Promise.all([refreshProject(), refreshDatasets(), refreshRuns()])
 })
 </script>

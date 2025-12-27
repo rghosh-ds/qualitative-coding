@@ -1,6 +1,9 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 
+import '@fontsource/inter/index.css'
+import './styles/main.css'
+
 import '@mdi/font/css/materialdesignicons.css'
 
 import App from './App.vue'

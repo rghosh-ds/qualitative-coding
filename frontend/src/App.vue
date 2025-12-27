@@ -2,7 +2,7 @@
   <v-app>
     <NavBar />
     <v-main>
-      <v-container class="py-6">
+      <v-container class="py-8" style="max-width: 1100px">
         <router-view />
       </v-container>
     </v-main>
@@ -12,4 +12,3 @@
 <script setup>
 import NavBar from './components/NavBar.vue'
 </script>
-
