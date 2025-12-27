@@ -60,7 +60,102 @@
           <v-text-field v-model.number="minTopicSize" type="number" label="min_topic_size" hide-details class="mt-3" />
           <v-text-field v-model.number="nrTopics" type="number" label="nr_topics (optional)" hide-details class="mt-3" />
 
-          <v-btn class="mt-3" color="primary" :disabled="!selectedDatasetId" :loading="creatingRun" @click="createNewRun">
+          <v-expansion-panels class="mt-4" variant="accordion">
+            <v-expansion-panel>
+              <v-expansion-panel-title>Advanced run settings</v-expansion-panel-title>
+              <v-expansion-panel-text>
+                <v-select
+                  v-model="embeddingModel"
+                  :items="embeddingModelItems"
+                  label="Embedding model (SentenceTransformer)"
+                  item-title="title"
+                  item-value="value"
+                  hide-details
+                  density="compact"
+                />
+
+                <v-textarea
+                  v-model="zeroshotTopics"
+                  label="Zero-shot topics (one per line or comma-separated)"
+                  auto-grow
+                  rows="3"
+                  class="mt-3"
+                  hide-details
+                  density="compact"
+                />
+                <v-text-field
+                  v-model.number="zeroshotMinSimilarity"
+                  type="number"
+                  label="zeroshot_min_similarity"
+                  class="mt-3"
+                  hide-details
+                  density="compact"
+                />
+
+                <v-switch
+                  v-model="includeTextInArtifacts"
+                  label="Include text snippets in artifacts (bigger payload, nicer UI)"
+                  class="mt-3"
+                  inset
+                />
+                <v-text-field
+                  v-model.number="textSnippetMaxChars"
+                  type="number"
+                  label="Text snippet max chars"
+                  hide-details
+                  density="compact"
+                  :disabled="!includeTextInArtifacts"
+                />
+
+                <v-switch
+                  v-model="autoLabelTopics"
+                  label="Auto-label topics with local LLM (requires transformers/torch)"
+                  class="mt-3"
+                  inset
+                />
+                <v-text-field
+                  v-model="topicLabelModel"
+                  label="Topic label model"
+                  hide-details
+                  density="compact"
+                  class="mt-2"
+                  :disabled="!autoLabelTopics"
+                />
+
+                <v-divider class="my-4" />
+                <div class="text-subtitle-2">UMAP plotting params (for the scatter plot)</div>
+                <v-row class="mt-1" dense>
+                  <v-col cols="12" md="6">
+                    <v-text-field
+                      v-model.number="umapNNeighbors"
+                      type="number"
+                      label="umap_n_neighbors"
+                      hide-details
+                      density="compact"
+                    />
+                  </v-col>
+                  <v-col cols="12" md="6">
+                    <v-text-field
+                      v-model.number="umapMinDist"
+                      type="number"
+                      label="umap_min_dist"
+                      hide-details
+                      density="compact"
+                    />
+                  </v-col>
+                </v-row>
+
+                <div class="text-caption text-medium-emphasis mt-2">
+                  Tip: zero-shot topics can be typed naturally (no brackets). Example:<br />
+                  Billing<br />
+                  Login issues<br />
+                  Feature requests
+                </div>
+              </v-expansion-panel-text>
+            </v-expansion-panel>
+          </v-expansion-panels>
+
+          <v-btn class="mt-4" color="primary" :disabled="!selectedDatasetId" :loading="creatingRun" @click="createNewRun">
             Create run
           </v-btn>
 
@@ -136,6 +231,26 @@ const selectedFile = computed(() => {
   return val
 })
 
+const embeddingModelItems = [
+  { title: 'MiniLM (fast, recommended) — all-MiniLM-L6-v2', value: 'all-MiniLM-L6-v2' },
+  { title: 'MiniLM (paraphrase) — paraphrase-MiniLM-L6-v2', value: 'paraphrase-MiniLM-L6-v2' },
+  { title: 'MPNet base (heavier) — all-mpnet-base-v2', value: 'all-mpnet-base-v2' },
+  { title: 'Qwen3 Embedding 0.6B (heavy) — Qwen/Qwen3-Embedding-0.6B', value: 'Qwen/Qwen3-Embedding-0.6B' },
+]
+
+const embeddingModel = ref('all-MiniLM-L6-v2')
+const zeroshotTopics = ref('')
+const zeroshotMinSimilarity = ref(0.3)
+
+const includeTextInArtifacts = ref(false)
+const textSnippetMaxChars = ref(220)
+
+const autoLabelTopics = ref(false)
+const topicLabelModel = ref('google/flan-t5-small')
+
+const umapNNeighbors = ref(15)
+const umapMinDist = ref(0.0)
+
 async function refreshDatasets() {
   loadingDatasets.value = true
   try {
@@ -179,8 +294,27 @@ async function createNewRun() {
   try {
     const params = {
       min_topic_size: minTopicSize.value,
+      embedding_model: embeddingModel.value,
+      zeroshot_min_similarity: zeroshotMinSimilarity.value,
+      umap_n_neighbors: umapNNeighbors.value,
+      umap_min_dist: umapMinDist.value,
     }
+
     if (nrTopics.value) params.nr_topics = nrTopics.value
+
+    if (zeroshotTopics.value && zeroshotTopics.value.trim()) {
+      params.zeroshot_topics = zeroshotTopics.value
+    }
+
+    if (includeTextInArtifacts.value) {
+      params.include_text_in_artifacts = true
+      params.text_snippet_max_chars = textSnippetMaxChars.value
+    }
+
+    if (autoLabelTopics.value) {
+      params.auto_label_topics = true
+      params.topic_label_model = topicLabelModel.value
+    }
 
     await createRun(projectId.value, selectedDatasetId.value, params)
     await refreshRuns()

@@ -27,3 +27,7 @@ class RunOut(BaseModel):
     dataset_id: str
     status: str
     params: Dict
+
+
+class RunRetry(BaseModel):
+    params_patch: Dict = {}

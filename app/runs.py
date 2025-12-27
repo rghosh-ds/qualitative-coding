@@ -1,5 +1,4 @@
 from google.cloud import firestore
-from datetime import datetime
 
 db = firestore.Client(project="qualitative-coder")
 
@@ -31,11 +30,17 @@ def get_run(run_id: str):
     return doc.to_dict()
 
 
-def mark_run_failed(run_id: str, error: str):
-    db.collection("runs").document(run_id).update({
+def mark_run_failed(run_id: str, error: str, *, code: str | None = None, hint: str | None = None):
+    payload = {
         "status": "failed",
         "error": error,
-    })
+    }
+    if code:
+        payload["error_code"] = code
+    if hint:
+        payload["error_hint"] = hint
+
+    db.collection("runs").document(run_id).update(payload)
 
 
 def update_run_artifacts(run_id: str, artifacts: dict):

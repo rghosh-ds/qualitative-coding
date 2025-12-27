@@ -18,3 +18,9 @@ export async function getRun(projectId, runId) {
   return data
 }
 
+export async function retryRun(projectId, runId, paramsPatch) {
+  const { data } = await api.post(`/projects/${projectId}/runs/${runId}/retry`, {
+    params_patch: paramsPatch || {},
+  })
+  return data
+}

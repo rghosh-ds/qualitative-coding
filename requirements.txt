@@ -12,3 +12,7 @@ pydantic~=2.12.5
 bertopic
 sentence-transformers
 pandas
+
+# Optional: local topic auto-labeling (no external API calls)
+transformers
+torch

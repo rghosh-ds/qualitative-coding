@@ -12,7 +12,7 @@ from app.firestore import (
     delete_project,
     get_project_doc,
 )
-from app.schemas import ProjectCreate, ProjectOut, RunCreate, RunOut, DatasetOut
+from app.schemas import ProjectCreate, ProjectOut, RunCreate, RunOut, DatasetOut, RunRetry
 from app.datasets import list_datasets, create_dataset, get_dataset, delete_dataset
 from app.runs import (
     create_run,
@@ -24,6 +24,7 @@ from app.runs import (
     update_run_artifacts,
     delete_run,
 )
+from app.retry import reset_run_for_retry
 
 from app.storage import load_dataset_texts, upload_dataset_file, delete_gcs_blob
 from app.train_bertopic import run_bertopic
@@ -73,15 +74,26 @@ def execute_run(run_id: str):
 
         result = run_bertopic(texts, params)
 
-        update_run_artifacts(run_id, {
-            "topic_info": result["topic_info"],
-            "assignments": result["assignments"],
-        })
+        # Persist the full artifacts dict returned by the trainer.
+        # (Older code persisted only a subset; keep this to support schema upgrades.)
+        update_run_artifacts(run_id, result)
 
         mark_run_completed(run_id)
 
     except Exception as e:
-        mark_run_failed(run_id, str(e))
+        msg = str(e)
+
+        # If the embedding model failed to load, store a structured hint for the UI.
+        if "Failed to load embedding model" in msg:
+            mark_run_failed(
+                run_id,
+                msg,
+                code="EMBEDDING_MODEL_LOAD_FAILED",
+                hint="Try a smaller embedding model like 'all-MiniLM-L6-v2'. If you're on Cloud Run, increase RAM/CPU for larger models.",
+            )
+            return
+
+        mark_run_failed(run_id, msg)
 
 
 @app.get("/health")
@@ -342,3 +354,30 @@ def get_project_endpoint(project_id: str, user=Depends(get_current_user)):
         "id": doc.id,
         "name": data.get("name"),
     }
+
+
+@app.post("/projects/{project_id}/runs/{run_id}/retry")
+def retry_run_endpoint(
+    project_id: str,
+    run_id: str,
+    payload: RunRetry,
+    background_tasks: BackgroundTasks,
+    user=Depends(get_current_user),
+):
+    # Ensure user owns project
+    user_id = user["user_id"]
+    project = get_project(project_id)
+    if not project or project.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    run_doc = get_run(run_id)
+    if not run_doc or run_doc.get("project_id") != project_id:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    ok = reset_run_for_retry(run_id, params_patch=payload.params_patch or {})
+    if not ok:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    background_tasks.add_task(execute_run, run_id)
+
+    return {"id": run_id, "status": "pending"}
