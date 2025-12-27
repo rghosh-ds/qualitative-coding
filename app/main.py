@@ -1,5 +1,8 @@
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, UploadFile, File
 from fastapi.security import HTTPBearer
+from fastapi.middleware.cors import CORSMiddleware
+import os
+
 from app.auth import get_current_user
 from app.firestore import (
     create_project,
@@ -26,6 +29,26 @@ security = HTTPBearer()
 app = FastAPI(
     title="Qualitative Coder API",
     description="Backend API for qualitative coding"
+)
+
+# --- CORS ---
+# Comma-separated list of allowed origins. Examples:
+# - http://localhost:5173
+# - https://your-frontend.vercel.app
+# Set to "*" to allow all origins (not recommended if you use cookies; OK for Bearer-token auth).
+raw_origins = os.getenv("CORS_ALLOW_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+allow_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+
+# If user explicitly sets '*', allow all.
+if raw_origins.strip() == "*":
+    allow_origins = ["*"]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allow_origins,
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
