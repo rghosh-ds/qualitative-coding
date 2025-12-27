@@ -30,7 +30,19 @@
           <v-divider class="my-4" />
 
           <v-list density="compact">
-            <v-list-item v-for="d in datasets" :key="d.id" :title="d.id" :subtitle="d.gcs_path" />
+            <v-list-item v-for="d in datasets" :key="d.id" :title="d.id" :subtitle="d.gcs_path">
+              <template #append>
+                <v-btn
+                  size="small"
+                  variant="text"
+                  color="error"
+                  @click.prevent="removeDataset(d.id)"
+                  :loading="deletingDatasetId === d.id"
+                >
+                  Delete
+                </v-btn>
+              </template>
+            </v-list-item>
             <v-list-item v-if="!loadingDatasets && datasets.length === 0" title="No datasets yet" />
           </v-list>
         </v-card-text>
@@ -58,7 +70,19 @@
               :title="`${r.id} — ${r.status}`"
               :subtitle="`dataset: ${r.dataset_id}`"
               :to="`/projects/${projectId}/runs/${r.id}`"
-            />
+            >
+              <template #append>
+                <v-btn
+                  size="small"
+                  variant="text"
+                  color="error"
+                  @click.prevent="removeRun(r.id)"
+                  :loading="deletingRunId === r.id"
+                >
+                  Delete
+                </v-btn>
+              </template>
+            </v-list-item>
             <v-list-item v-if="!loadingRuns && runs.length === 0" title="No runs yet" />
           </v-list>
         </v-card-text>
@@ -71,6 +95,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { listDatasets, uploadDataset } from '../api/datasets'
 import { listRuns, createRun } from '../api/runs'
+import { deleteDataset, deleteRun } from '../api/adminDeletes'
 
 const props = defineProps({
   projectId: { type: String, required: true },
@@ -94,6 +119,9 @@ const creatingRun = ref(false)
 
 const minTopicSize = ref(10)
 const nrTopics = ref(null)
+
+const deletingDatasetId = ref(null)
+const deletingRunId = ref(null)
 
 const selectedFile = computed(() => {
   const val = fileModel.value
@@ -154,6 +182,40 @@ async function createNewRun() {
     error.value = e?.response?.data?.detail || e?.message || String(e)
   } finally {
     creatingRun.value = false
+  }
+}
+
+async function removeDataset(datasetId) {
+  const ok = confirm('Delete this dataset? This will delete the uploaded file from storage.')
+  if (!ok) return
+
+  deletingDatasetId.value = datasetId
+  error.value = null
+  try {
+    await deleteDataset(projectId.value, datasetId)
+    // If the deleted dataset was selected, clear selection.
+    if (selectedDatasetId.value === datasetId) selectedDatasetId.value = null
+    await refreshDatasets()
+  } catch (e) {
+    error.value = e?.response?.data?.detail || e?.message || String(e)
+  } finally {
+    deletingDatasetId.value = null
+  }
+}
+
+async function removeRun(runId) {
+  const ok = confirm('Delete this run?')
+  if (!ok) return
+
+  deletingRunId.value = runId
+  error.value = null
+  try {
+    await deleteRun(projectId.value, runId)
+    await refreshRuns()
+  } catch (e) {
+    error.value = e?.response?.data?.detail || e?.message || String(e)
+  } finally {
+    deletingRunId.value = null
   }
 }
 

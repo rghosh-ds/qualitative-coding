@@ -28,3 +28,14 @@ def create_project(user_id: str, name: str):
     })
 
     return doc_ref.id
+
+
+def get_project(project_id: str):
+    doc = db.collection("projects").document(project_id).get()
+    if not doc.exists:
+        return None
+    return doc.to_dict()
+
+
+def delete_project(project_id: str):
+    db.collection("projects").document(project_id).delete()

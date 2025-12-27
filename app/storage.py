@@ -30,3 +30,12 @@ def load_dataset_texts(gcs_path: str, text_column="text"):
     df = pd.read_csv(pd.io.common.BytesIO(data))
 
     return df[text_column].astype(str).tolist()
+
+
+def delete_gcs_blob(gcs_path: str):
+    """Delete a single GCS blob by its gs://bucket/path URI."""
+    client = storage.Client()
+    bucket_name, blob_path = gcs_path.replace("gs://", "").split("/", 1)
+    bucket = client.bucket(bucket_name)
+    blob = bucket.blob(blob_path)
+    blob.delete()

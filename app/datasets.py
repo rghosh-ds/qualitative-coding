@@ -50,3 +50,7 @@ def list_datasets(project_id: str, user_id: str | None = None):
         query = query.where("user_id", "==", user_id)
 
     return query.stream()
+
+
+def delete_dataset(project_id: str, dataset_id: str):
+    db.collection("projects").document(project_id).collection("datasets").document(dataset_id).delete()

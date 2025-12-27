@@ -77,3 +77,7 @@ def execute_run_fake(run_id: str):
     time.sleep(2)
 
     mark_run_completed(run_id)
+
+
+def delete_run(run_id: str):
+    db.collection("runs").document(run_id).delete()

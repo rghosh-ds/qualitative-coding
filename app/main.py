@@ -8,9 +8,11 @@ from app.firestore import (
     create_project,
     count_user_projects,
     get_user_projects,
+    get_project,
+    delete_project,
 )
 from app.schemas import ProjectCreate, ProjectOut, RunCreate, RunOut, DatasetOut
-from app.datasets import list_datasets, create_dataset, get_dataset
+from app.datasets import list_datasets, create_dataset, get_dataset, delete_dataset
 from app.runs import (
     create_run,
     list_runs,
@@ -18,10 +20,11 @@ from app.runs import (
     get_run,
     mark_run_completed,
     mark_run_failed,
-    update_run_artifacts
+    update_run_artifacts,
+    delete_run,
 )
 
-from app.storage import load_dataset_texts, upload_dataset_file
+from app.storage import load_dataset_texts, upload_dataset_file, delete_gcs_blob
 from app.train_bertopic import run_bertopic
 
 security = HTTPBearer()
@@ -247,3 +250,76 @@ def get_run_endpoint(project_id: str, run_id: str, user=Depends(get_current_user
         "id": run_id,
         **doc
     }
+
+
+@app.delete("/projects/{project_id}")
+def delete_project_endpoint(project_id: str, user=Depends(get_current_user)):
+    """Delete a project and its nested datasets. (Runs are stored top-level and are also deleted.)"""
+    user_id = user["user_id"]
+
+    project = get_project(project_id)
+    if not project or project.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Delete datasets (Firestore + GCS file)
+    for ds_doc in list_datasets(project_id, user_id=user_id):
+        ds = ds_doc.to_dict() or {}
+        gcs_path = ds.get("gcs_path")
+        if gcs_path:
+            try:
+                delete_gcs_blob(gcs_path)
+            except Exception:
+                # Best-effort cleanup; keep deleting Firestore docs.
+                pass
+        delete_dataset(project_id, ds_doc.id)
+
+    # Delete runs belonging to this project
+    for run_doc in list_runs(project_id):
+        delete_run(run_doc.id)
+
+    delete_project(project_id)
+
+    return {"deleted": True, "project_id": project_id}
+
+
+@app.delete("/projects/{project_id}/datasets/{dataset_id}")
+def delete_dataset_endpoint(project_id: str, dataset_id: str, user=Depends(get_current_user)):
+    """Delete a dataset document and its GCS file."""
+    user_id = user["user_id"]
+
+    ds = get_dataset(project_id, dataset_id)
+    if not ds:
+        raise HTTPException(status_code=404, detail=f"Dataset not found: dataset_id={dataset_id} project_id={project_id}")
+
+    if ds.get("user_id") != user_id:
+        # Avoid leaking existence across users/projects.
+        raise HTTPException(status_code=404, detail="Dataset not found")
+
+    gcs_path = ds.get("gcs_path")
+    if gcs_path:
+        try:
+            delete_gcs_blob(gcs_path)
+        except Exception:
+            pass
+
+    delete_dataset(project_id, dataset_id)
+
+    return {"deleted": True, "dataset_id": dataset_id}
+
+
+@app.delete("/projects/{project_id}/runs/{run_id}")
+def delete_run_endpoint(project_id: str, run_id: str, user=Depends(get_current_user)):
+    """Delete a run by id (only if it belongs to the project and user owns the project)."""
+    user_id = user["user_id"]
+
+    project = get_project(project_id)
+    if not project or project.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    run = get_run(run_id)
+    if not run or run.get("project_id") != project_id:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    delete_run(run_id)
+
+    return {"deleted": True, "run_id": run_id}

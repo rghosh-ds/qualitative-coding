@@ -49,7 +49,19 @@
         :title="p.name"
         :subtitle="p.id"
         :to="`/projects/${p.id}`"
-      />
+      >
+        <template #append>
+          <v-btn
+            size="small"
+            variant="text"
+            color="error"
+            @click.prevent="removeProject(p.id)"
+            :loading="deletingProjectId === p.id"
+          >
+            Delete
+          </v-btn>
+        </template>
+      </v-list-item>
       <v-list-item v-if="!loading && projects.length === 0" title="No projects yet" />
     </v-list>
   </v-card>
@@ -59,6 +71,7 @@
 import { onMounted, ref } from 'vue'
 import { listProjects, createProject } from '../api/projects'
 import { api } from '../api/client'
+import { deleteProject } from '../api/adminDeletes'
 
 const projects = ref([])
 const loading = ref(false)
@@ -70,6 +83,7 @@ const testingHealth = ref(false)
 const testingMe = ref(false)
 const testError = ref(null)
 const testResult = ref(null)
+const deletingProjectId = ref(null)
 
 async function refresh() {
   loading.value = true
@@ -122,6 +136,22 @@ async function testMe() {
     testError.value = e?.response?.data?.detail || e?.message || String(e)
   } finally {
     testingMe.value = false
+  }
+}
+
+async function removeProject(projectId) {
+  const ok = confirm('Delete this project? This will also delete its datasets and runs.')
+  if (!ok) return
+
+  deletingProjectId.value = projectId
+  error.value = null
+  try {
+    await deleteProject(projectId)
+    await refresh()
+  } catch (e) {
+    error.value = e?.response?.data?.detail || e?.message || String(e)
+  } finally {
+    deletingProjectId.value = null
   }
 }
 
