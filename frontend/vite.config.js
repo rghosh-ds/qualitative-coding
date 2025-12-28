@@ -8,6 +8,7 @@ export default defineConfig({
     vuetify({ autoImport: true }),
   ],
   server: {
+    host: 'localhost',
     port: 5173,
   },
 })

@@ -9,7 +9,7 @@
     </v-card-text>
     <v-card-actions>
       <v-spacer />
-      <v-btn color="primary" @click="login" :loading="loading">Sign in with Google</v-btn>
+      <GoogleSignInButton @click="login" :loading="loading" />
     </v-card-actions>
   </v-card>
 </template>
@@ -18,6 +18,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import GoogleSignInButton from '../components/GoogleSignInButton.vue'
 
 const auth = useAuthStore()
 const router = useRouter()

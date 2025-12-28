@@ -19,8 +19,14 @@
         <div><b>status:</b> {{ run.status }}</div>
       </div>
 
-      <div class="mt-3"><b>params</b></div>
-      <pre style="white-space: pre-wrap">{{ JSON.stringify(run.params, null, 2) }}</pre>
+      <v-expansion-panels class="mt-4" variant="accordion">
+        <v-expansion-panel>
+          <v-expansion-panel-title>Params</v-expansion-panel-title>
+          <v-expansion-panel-text>
+            <pre style="white-space: pre-wrap; margin: 0">{{ JSON.stringify(run.params, null, 2) }}</pre>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+      </v-expansion-panels>
 
       <v-alert v-if="run.status === 'failed'" type="error" class="mt-4">
         <div>{{ run.error || 'Run failed' }}</div>
@@ -86,7 +92,12 @@
 
           <v-col cols="12" md="6">
             <v-card variant="tonal">
-              <v-card-title class="text-subtitle-1">Cluster view</v-card-title>
+              <v-card-title class="text-subtitle-1 d-flex align-center justify-space-between">
+                <span>Cluster view</span>
+                <v-btn size="small" variant="tonal" @click="openPlotModal">
+                  Expand
+                </v-btn>
+              </v-card-title>
               <v-card-text>
                 <RunTopicScatter :rows="filteredDocRows" :points="run.artifacts?.doc_points" :height="420" />
                 <div class="text-caption text-medium-emphasis mt-2">
@@ -97,6 +108,29 @@
             </v-card>
           </v-col>
         </v-row>
+
+        <v-card class="mt-6" variant="tonal">
+          <v-card-title class="text-subtitle-1">Representative docs</v-card-title>
+          <v-card-text>
+            <div v-if="representativeTopicItems.length === 0" class="text-body-2 text-medium-emphasis">
+              No representative docs available for this run.
+            </div>
+            <v-expansion-panels v-else variant="accordion">
+              <v-expansion-panel v-for="t in representativeTopicItems" :key="t.value">
+                <v-expansion-panel-title>
+                  {{ t.title }}
+                </v-expansion-panel-title>
+                <v-expansion-panel-text>
+                  <v-list density="compact">
+                    <v-list-item v-for="(txt, idx) in t.docs" :key="idx">
+                      <v-list-item-title style="white-space: pre-wrap">{{ txt }}</v-list-item-title>
+                    </v-list-item>
+                  </v-list>
+                </v-expansion-panel-text>
+              </v-expansion-panel>
+            </v-expansion-panels>
+          </v-card-text>
+        </v-card>
 
         <v-card class="mt-6" variant="tonal">
           <v-card-title class="text-subtitle-1 d-flex align-center justify-space-between flex-wrap ga-3">
@@ -134,6 +168,24 @@
             </div>
           </v-card-text>
         </v-card>
+
+        <!-- Fullscreen-ish modal for enlarged plot -->
+        <v-dialog v-model="plotDialog" transition="dialog-bottom-transition" max-width="1200">
+          <v-card>
+            <v-card-title class="d-flex align-center justify-space-between">
+              <div class="text-subtitle-1">Cluster view</div>
+              <v-btn icon="mdi-close" variant="text" @click="plotDialog = false" />
+            </v-card-title>
+            <v-divider />
+            <v-card-text>
+              <RunTopicScatter :rows="filteredDocRows" :points="run.artifacts?.doc_points" :height="780" />
+              <div class="text-caption text-medium-emphasis mt-2">
+                <template v-if="run.artifacts?.doc_points">True UMAP projection of embeddings (colored by topic).</template>
+                <template v-else>UMAP points not available for this run (older run or too few docs). Showing a fallback view.</template>
+              </div>
+            </v-card-text>
+          </v-card>
+        </v-dialog>
       </template>
     </v-card-text>
   </v-card>
@@ -290,5 +342,33 @@ async function retryWithMiniLM() {
     retrying.value = false
   }
 }
+
+const plotDialog = ref(false)
+function openPlotModal() {
+  plotDialog.value = true
+}
+
+const representativeTopicItems = computed(() => {
+  const map = run.value?.artifacts?.topic_representative_docs
+  if (!map || typeof map !== 'object') return []
+
+  const items = []
+  const keys = Object.keys(map)
+    .map((k) => Number(k))
+    .filter((n) => Number.isFinite(n))
+    .sort((a, b) => a - b)
+
+  for (const tid of keys) {
+    const docs = Array.isArray(map[String(tid)]) ? map[String(tid)] : []
+    const name = docRows.value.find((r) => Number(r.topic) === tid)?.topic_name
+    items.push({
+      value: String(tid),
+      title: `${tid}${name ? ` — ${name}` : ''} (${docs.length})`,
+      docs,
+    })
+  }
+
+  return items
+})
 </script>
 

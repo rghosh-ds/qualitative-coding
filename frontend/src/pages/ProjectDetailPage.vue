@@ -65,8 +65,34 @@
             label="Dataset"
             hide-details
           />
-          <v-text-field v-model.number="minTopicSize" type="number" label="min_topic_size" hide-details class="mt-3" />
-          <v-text-field v-model.number="nrTopics" type="number" label="nr_topics (optional)" hide-details class="mt-3" />
+
+          <v-switch
+            v-model="autoDefaults"
+            class="mt-3"
+            inset
+            label="Auto defaults (recommended)"
+            density="compact"
+          />
+          <div class="text-caption text-medium-emphasis" style="margin-top: -6px">
+            When enabled, we auto-pick sensible values based on dataset size (fewer, cleaner topics).
+          </div>
+
+          <v-text-field
+            v-model.number="minTopicSize"
+            type="number"
+            label="min_topic_size"
+            hide-details
+            class="mt-3"
+            :disabled="autoDefaults"
+          />
+          <v-text-field
+            v-model.number="nrTopics"
+            type="number"
+            label="nr_topics (optional)"
+            hide-details
+            class="mt-3"
+            :disabled="autoDefaults"
+          />
 
           <v-expansion-panels class="mt-4" variant="accordion">
             <v-expansion-panel>
@@ -160,12 +186,16 @@
                 <div class="d-flex align-center justify-space-between flex-wrap ga-3">
                   <div class="text-subtitle-2">UMAP (dimensionality reduction)</div>
                   <div class="d-flex align-center ga-2">
-                    <v-switch v-model="enableUmap" label="Enabled" inset hide-details />
-                    <v-btn size="small" variant="text" @click="resetUmapDefaults" :disabled="!enableUmap">Reset</v-btn>
+                    <v-switch v-model="enableUmap" label="Enabled" inset hide-details :disabled="autoDefaults" />
+                    <v-btn size="small" variant="text" @click="resetUmapDefaults" :disabled="!enableUmap || autoDefaults">Reset</v-btn>
                   </div>
                 </div>
 
-                <div v-if="enableUmap" class="mt-2">
+                <div v-if="autoDefaults" class="text-caption text-medium-emphasis mt-2">
+                  UMAP parameters are auto-tuned based on dataset size.
+                </div>
+
+                <div v-else-if="enableUmap" class="mt-2">
                   <v-row dense>
                     <v-col cols="12" md="4">
                       <v-text-field v-model.number="umapNComponents" type="number" label="n_components" hide-details density="compact" />
@@ -292,8 +322,8 @@ const props = defineProps({
   projectId: { type: String, required: true },
 })
 
-// Avoid redeclare collisions in SFC analysis by using a different local name
-const projectIdRef = computed(() => props.projectId)
+// Use a single computed for the route param everywhere
+const projectId = computed(() => props.projectId)
 
 const error = ref(null)
 
@@ -366,10 +396,12 @@ const hdbscanPredictionData = ref(true)
 const hdbscanMetricItems = ['euclidean', 'manhattan', 'cosine']
 const hdbscanClusterSelectionMethodItems = ['eom', 'leaf']
 
+const autoDefaults = ref(true)
+
 async function refreshDatasets() {
   loadingDatasets.value = true
   try {
-    datasets.value = await listDatasets(projectIdRef.value)
+    datasets.value = await listDatasets(projectId.value)
   } catch (e) {
     error.value = e?.response?.data?.detail || e?.message || String(e)
   } finally {
@@ -380,7 +412,7 @@ async function refreshDatasets() {
 async function refreshRuns() {
   loadingRuns.value = true
   try {
-    runs.value = await listRuns(projectIdRef.value)
+    runs.value = await listRuns(projectId.value)
   } catch (e) {
     error.value = e?.response?.data?.detail || e?.message || String(e)
   } finally {
@@ -393,7 +425,7 @@ async function upload() {
   uploading.value = true
   error.value = null
   try {
-    await uploadDataset(projectIdRef.value, selectedFile.value)
+    await uploadDataset(projectId.value, selectedFile.value)
     fileModel.value = null
     await refreshDatasets()
   } catch (e) {
@@ -437,8 +469,10 @@ async function createNewRun() {
   creatingRun.value = true
   try {
     const params = {
-      min_topic_size: minTopicSize.value,
-      nr_topics: nrTopics.value || null,
+      // If autoDefaults is on, backend heuristics decide these
+      min_topic_size: autoDefaults.value ? null : minTopicSize.value,
+      nr_topics: autoDefaults.value ? null : (nrTopics.value || null),
+
       embedding_model: embeddingModel.value,
       zeroshot_topics: zeroshotTopics.value || null,
       zeroshot_min_similarity: zeroshotMinSimilarity.value,
@@ -449,11 +483,11 @@ async function createNewRun() {
         topicLabelModel.value === 'CUSTOM' ? topicLabelModelCustom.value : topicLabelModel.value,
 
       // explicit toggles (backend understands these)
-      disable_umap: !enableUmap.value,
+      disable_umap: autoDefaults.value ? false : !enableUmap.value,
       disable_hdbscan: !enableHdbscan.value,
     }
 
-    if (enableUmap.value) {
+    if (!autoDefaults.value && enableUmap.value) {
       params.umap = {
         n_components: umapNComponents.value,
         n_neighbors: umapNNeighbors.value,
@@ -462,7 +496,7 @@ async function createNewRun() {
         random_state: umapRandomState.value,
       }
 
-      // For plotting helper (kept for compatibility; backend normalizes these too)
+      // Legacy compatibility
       params.umap_n_neighbors = umapNNeighbors.value
       params.umap_min_dist = umapMinDist.value
       params.umap_metric = umapMetric.value
@@ -479,7 +513,7 @@ async function createNewRun() {
       }
     }
 
-    await createRun(projectIdRef.value, selectedDatasetId.value, params)
+    await createRun(projectId.value, selectedDatasetId.value, params)
 
     await refreshRuns()
   } catch (e) {
@@ -496,7 +530,7 @@ async function removeDataset(datasetId) {
   deletingDatasetId.value = datasetId
   error.value = null
   try {
-    await deleteDataset(projectIdRef.value, datasetId)
+    await deleteDataset(projectId.value, datasetId)
     // If the deleted dataset was selected, clear selection.
     if (selectedDatasetId.value === datasetId) selectedDatasetId.value = null
     await refreshDatasets()
@@ -514,7 +548,7 @@ async function removeRun(runId) {
   deletingRunId.value = runId
   error.value = null
   try {
-    await deleteRun(projectIdRef.value, runId)
+    await deleteRun(projectId.value, runId)
     await refreshRuns()
   } catch (e) {
     error.value = e?.response?.data?.detail || e?.message || String(e)
@@ -525,7 +559,7 @@ async function removeRun(runId) {
 
 async function refreshProject() {
   try {
-    const p = await getProject(projectIdRef.value)
+    const p = await getProject(projectId.value)
     projectName.value = p?.name || ''
   } catch (e) {
     // non-fatal; fall back to id
