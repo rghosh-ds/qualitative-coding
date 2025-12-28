@@ -9,7 +9,7 @@
     </v-card-text>
     <v-card-actions>
       <v-spacer />
-      <GoogleSignInButton @click="login" :loading="loading" />
+       <GoogleSignInButton @click="login" :loading="loading" />
     </v-card-actions>
   </v-card>
 </template>
